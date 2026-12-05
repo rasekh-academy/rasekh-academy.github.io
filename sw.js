@@ -1,6 +1,6 @@
 /* تطبيق راسخ: بيحفظ شاشة التطبيق نفسها عشان تفتح بسرعة وتظهر رسالة لطيفة لو النت فاصل.
    المنصات نفسها (جوجل سكريبت) دايمًا بتيجي من النت ومش بتتحفظ. */
-var CACHE = 'rasikh-app-v3';
+var CACHE = 'rasikh-app-v4';
 var SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon.png', 'icons/logo.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));
@@ -13,6 +13,7 @@ self.addEventListener('activate', function (e) {
 self.addEventListener('fetch', function (e) {
   var u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== self.location.origin) return;
+  if (u.pathname.indexOf('/admin/') === 0) return;   // تطبيق الإدارة ليه شغله لوحده
   /* الشبكة الأول (عشان أي تعديل يظهر فورًا)، ولو مفيش نت نرجع للمحفوظ */
   e.respondWith(fetch(e.request).then(function (r) {
     var copy = r.clone();
