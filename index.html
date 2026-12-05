@@ -96,6 +96,10 @@
   </div></div>
 
   <script>
+  /* التطبيق نطاقه «index.html» بس (عشان تطبيق الإدارة يتثبت جنبه): الرابط القصير بيتحوّل له */
+  if (location.pathname === '/' ) location.replace('/index.html' + location.search + location.hash);
+  </script>
+  <script>
   (function () {
     'use strict';
     /* روابط المنصات (روابط النشر الثابتة؛ لو اتغيرت يتعدلوا هنا بس) */
