@@ -59,5 +59,4 @@ $url = "https://$($org.ToLower()).github.io/"
 Write-Host ""
 Write-Host "✅ اترفع. رابط التطبيق (بيشتغل خلال دقيقة أو اتنين أول مرة):" -ForegroundColor Green
 Write-Host $url -ForegroundColor Cyan
-Set-Clipboard -Value $url
-Write-Host "(الرابط اتنسخ، تقدر تلصقه على طول)"
+try { Set-Clipboard -Value $url -ErrorAction Stop; Write-Host "(الرابط اتنسخ، تقدر تلصقه على طول)" } catch { }
