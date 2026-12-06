@@ -6,7 +6,7 @@
   <title>أكاديمية راسخ</title>
   <meta name="description" content="تطبيق أكاديمية راسخ التعليمية: بوابة ولي الأمر ومنصة الاختبارات والواجبات.">
   <meta name="theme-color" content="#1e3a8a">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-src https://script.google.com https://*.google.com https://*.googleusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://*.googleapis.com https://www.gstatic.com; manifest-src 'self'; worker-src 'self'; frame-src https://script.google.com https://*.google.com https://*.googleusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/favicon.png">
@@ -76,8 +76,8 @@
     </div>
   </div>
 
-  <iframe id="f_parent" class="frame" title="بوابة ولي الأمر" allow="camera; microphone; clipboard-write; fullscreen"></iframe>
-  <iframe id="f_exam" class="frame" title="منصة الاختبارات" allow="camera; microphone; clipboard-write; fullscreen"></iframe>
+  <iframe id="f_parent" class="frame" title="بوابة ولي الأمر" allow="camera *; microphone *; clipboard-write *; fullscreen *"></iframe>
+  <iframe id="f_exam" class="frame" title="منصة الاختبارات" allow="camera *; microphone *; clipboard-write *; fullscreen *"></iframe>
   <div id="loading"><div><img src="icons/logo.png" alt=""><div class="spin"></div><div style="color:#334155">جاري الفتح…</div></div></div>
 
   <button id="sw" aria-label="تبديل المنصة">⇄</button>
@@ -152,6 +152,7 @@
       if (!/^https:\/\/[a-z0-9.-]+\.googleusercontent\.com$/.test(String(ev.origin))) return;
       var from = whichFrame(ev.source);
       if (!from) return;
+      if (d.type === 'rk-app-ready') { rkpReady(ev, d); return; }
       if (d.type === 'rk-app-reload') { show(from, frame(from).getAttribute('src')); return; }
       if (d.type === 'rk-app-nav' && typeof d.url === 'string') {
         var target = d.url.indexOf(APPS.exam) === 0 ? 'exam' : d.url.indexOf(APPS.parent) === 0 ? 'parent' : '';
@@ -183,6 +184,74 @@
     show(role === 'parent' || role === 'exam' ? role : 'home');
 
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+    /* الضغط على إشعار: يفتح المنصة بتاعته (ولي الأمر / الاختبارات) */
+    window.RKP_OPEN = function (app) { if (app === 'exam') show('exam'); else if (app === 'web') show('parent'); };
+  /* ===================== إشعارات التطبيق (Firebase) =====================
+   * المنصة جوه الإطار بتبعت «rk-app-ready» ومعاها إعدادات Firebase العامة؛ التطبيق بيطلب إذن الإشعارات
+   * (بضغطة من المستخدم) ويجيب رمز الجهاز ويرجّعه للمنصة تسجّله باسم المستخدم. */
+  var RKP = { cfg: null, token: '', srcs: [], pendingGo: '' };
+  function rkpSupported() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+  function rkpLoad(cb) {
+    if (window.firebase && window.firebase.messaging) return cb();
+    var base = 'https://www.gstatic.com/firebasejs/10.12.2/';
+    var a = document.createElement('script'); a.src = base + 'firebase-app-compat.js';
+    a.onload = function () { var b = document.createElement('script'); b.src = base + 'firebase-messaging-compat.js'; b.onload = cb; document.head.appendChild(b); };
+    document.head.appendChild(a);
+  }
+  function rkpSend(msg) { RKP.srcs.forEach(function (s) { try { s.w.postMessage(msg, s.o); } catch (e) {} }); }
+  function rkpToken() {
+    if (!RKP.cfg) return;
+    navigator.serviceWorker.ready.then(function (reg) {
+      rkpLoad(function () {
+        try {
+          if (!firebase.apps.length) firebase.initializeApp(RKP.cfg.firebase);
+          firebase.messaging().getToken({ vapidKey: RKP.cfg.vapidKey, serviceWorkerRegistration: reg }).then(function (t) {
+            if (t) { RKP.token = t; rkpSend({ type: 'rk-push-token', token: t }); }
+          }).catch(function (e) { console.warn('push token', e); });
+        } catch (e) { console.warn('push', e); }
+      });
+    });
+  }
+  function rkpBanner() {
+    if (document.getElementById('rkpBan')) return;
+    var later = Number(localStorage.getItem('rk_push_later') || 0);
+    if (later && Date.now() - later < 3 * 864e5) return;
+    var d = document.createElement('div');
+    d.id = 'rkpBan';
+    d.style.cssText = 'position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:20;background:#fff;border-radius:18px;padding:14px 16px;box-shadow:0 12px 30px rgba(15,23,42,.25);display:flex;gap:10px;align-items:center;font-family:inherit;direction:rtl';
+    d.innerHTML = '<div style="font-size:28px">🔔</div><div style="flex:1;font-size:14px;line-height:1.6;color:#0f172a"><b>فعّل الإشعارات</b><br><span style="color:#64748b">عشان توصلك الرسائل والتنبيهات أول بأول</span></div>' +
+      '<button id="rkpYes" style="border:0;border-radius:12px;padding:10px 14px;font:inherit;font-weight:700;color:#fff;background:#1e40af">فعّل</button><button id="rkpNo" style="border:0;background:none;font:inherit;color:#64748b">بعدين</button>';
+    document.body.appendChild(d);
+    document.getElementById('rkpNo').onclick = function () { try { localStorage.setItem('rk_push_later', String(Date.now())); } catch (e) {} d.remove(); };
+    document.getElementById('rkpYes').onclick = function () {
+      d.remove();
+      try { Notification.requestPermission().then(function (p) { if (p === 'granted') rkpToken(); }); } catch (e) {}
+    };
+  }
+  function rkpReady(ev, d) {
+    var known = RKP.srcs.some(function (s) { return s.w === ev.source; });
+    if (!known) RKP.srcs.push({ w: ev.source, o: ev.origin });
+    if (RKP.pendingGo) { try { ev.source.postMessage({ type: 'rk-go', screen: RKP.pendingGo }, ev.origin); } catch (e) {} RKP.pendingGo = ''; }
+    if (!d.push || !d.push.firebase || !d.push.vapidKey || !rkpSupported()) return;
+    RKP.cfg = d.push;
+    if (RKP.token) { try { ev.source.postMessage({ type: 'rk-push-token', token: RKP.token }, ev.origin); } catch (e) {} return; }
+    if (Notification.permission === 'granted') rkpToken();
+    else if (Notification.permission === 'default') rkpBanner();
+  }
+  /* الضغط على إشعار والتطبيق مفتوح: الـ SW بيبلّغ الصفحة تفتح الشاشة */
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (ev) {
+    var d = ev.data || {};
+    if (d.type === 'rk-sw-open' && d.screen) rkpSend({ type: 'rk-go', screen: d.screen });
+    if (d.type === 'rk-sw-open' && d.app && window.RKP_OPEN) window.RKP_OPEN(d.app);
+  });
+  /* علامة العدد على الأيقونة بتتمسح أول ما التطبيق يتفتح */
+  function rkpClearBadge() {
+    try { if (navigator.clearAppBadge) navigator.clearAppBadge(); } catch (e) {}
+    try { if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({ type: 'clear-badge' }); } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) rkpClearBadge(); });
+  rkpClearBadge();
+
   })();
   </script>
 </body>
