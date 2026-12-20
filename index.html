@@ -96,12 +96,31 @@
   </div></div>
 
   <script>
+/* (أمان 2026-12-20) التطبيق ما بيتعرضش جوه موقع تاني، وبيرد على مصافحة المنصات في المتصفحات اللي ما بتقولش مين الإطار الأعلى (فايرفوكس) */
+(function () {
+  if (window.top !== window) {
+    window.RK_FRAMED = true;
+    var stop = function () { document.documentElement.innerHTML = '<body dir="rtl" style="font-family:sans-serif;padding:30px;text-align:center"><a href="' + location.href.replace(/"/g, '') + '" target="_top">افتح تطبيق راسخ</a></body>'; };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', stop); else stop();
+    try { window.top.location.replace(window.location.href); } catch (e) { /* المتصفح ممكن يمنع */ }
+    return;
+  }
+  window.addEventListener('message', function (ev) {
+    var d = ev.data || {};
+    if (d.type !== 'rk-frame-hello' || typeof d.n !== 'string' || d.n.length > 60) return;
+    if (!/^https:\/\/[a-z0-9.-]+\.googleusercontent\.com$/.test(String(ev.origin))) return;
+    try { ev.source.postMessage({ type: 'rk-frame-ok', n: d.n }, ev.origin); } catch (e) { /* تجاهل */ }
+  });
+})();
+</script>
+<script>
   /* التطبيق نطاقه «index.html» بس (عشان تطبيق الإدارة يتثبت جنبه): الرابط القصير بيتحوّل له */
   if (location.pathname === '/' ) location.replace('/index.html' + location.search + location.hash);
   </script>
   <script>
   (function () {
     'use strict';
+    if (window.RK_FRAMED) return;   // التطبيق متعرض جوه موقع تاني: ما يفتحش المنصة
     /* روابط المنصات (روابط النشر الثابتة؛ لو اتغيرت يتعدلوا هنا بس) */
     var APPS = {
       parent: 'https://script.google.com/macros/s/AKfycbwAKN-P7XoOQTpuCMfs2YFUlYjclYz-trC7meWM9Pen6wNVUIiEPWLvlgkq1Nuy4Bvq5w/exec',
