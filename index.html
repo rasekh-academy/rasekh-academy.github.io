@@ -6,7 +6,7 @@
   <title>أكاديمية راسخ</title>
   <meta name="description" content="تطبيق أكاديمية راسخ التعليمية: بوابة ولي الأمر ومنصة الاختبارات والواجبات.">
   <meta name="theme-color" content="#1e3a8a">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://web.109-199-109-36.sslip.io https://*.googleapis.com https://www.gstatic.com; manifest-src 'self'; worker-src 'self'; frame-src https://web.109-199-109-36.sslip.io https://script.google.com https://*.google.com https://*.googleusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://web.109-199-109-36.sslip.io https://exam.109-199-109-36.sslip.io https://*.googleapis.com https://www.gstatic.com; manifest-src 'self'; worker-src 'self'; frame-src https://web.109-199-109-36.sslip.io https://exam.109-199-109-36.sslip.io https://script.google.com https://*.google.com https://*.googleusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/favicon.png">
@@ -107,7 +107,7 @@
   }
   /* سيرفر الأكاديمية (2026-12-23). لو العنوان اتغير بعد حجز الدومين: يتعدل هنا وفي connect-src وframe-src فوق.
      لما منصة الاختبارات تتنقل: يتضاف exam هنا بنفس الشكل. */
-  window.RK_SERVERS = { parent: 'https://web.109-199-109-36.sslip.io' };
+  window.RK_SERVERS = { parent: 'https://web.109-199-109-36.sslip.io', exam: 'https://exam.109-199-109-36.sslip.io' };
   window.RK_OK = function (o) { o = String(o); return Object.keys(window.RK_SERVERS).some(function (k) { return window.RK_SERVERS[k] === o; }) || /^https:\/\/[a-z0-9.-]+\.googleusercontent\.com$/.test(o); };
   window.addEventListener('message', function (ev) {
     var d = ev.data || {};
@@ -137,9 +137,11 @@
        آخر إجابة محفوظة: لو السيرفر، بيتفتح على طول ونتأكد في الخلفية. لو ما ردش، بنكمل على آخر إجابة. */
     var GOOGLE = { parent: APPS.parent, exam: APPS.exam };
     function setWhere(k, w) { if (window.RK_SERVERS[k]) { APPS[k] = w === 'server' ? window.RK_SERVERS[k] + '/' : GOOGLE[k]; store.set('rk_where_' + k, w); } }
-    if (window.RK_SERVERS.parent && store.get('rk_where_parent') === 'server') setWhere('parent', 'server');
+    ['parent', 'exam'].forEach(function (k) { if (store.get('rk_where_' + k) === 'server') setWhere(k, 'server'); });
+    var asked = {};
     function askLive(k, cb) {
       if (!window.RK_SERVERS[k]) { cb(); return; }
+      asked[k] = true;
       var done = false, was = APPS[k], t = setTimeout(function () { fin(''); }, 4000);
       function fin(w) { if (done) return; done = true; clearTimeout(t); if (w) setWhere(k, w); cb(APPS[k] !== was); }
       try { fetch(window.RK_SERVERS[k] + '/live', { cache: 'no-store', credentials: 'omit' }).then(function (r) { return r.json(); }).then(function (j) { fin(j.live === true ? 'server' : j.live === false ? 'google' : ''); }, function () { fin(''); }); } catch (e) { fin(''); }
@@ -194,7 +196,10 @@
         /* الرابط ممكن يكون القديم (جوجل) أو السيرفر: بيتفتح في المكان الشغال دلوقتي بنفس المدخلات */
         var target = '', rest = '';
         ['exam', 'parent'].forEach(function (k) { [GOOGLE[k], window.RK_SERVERS[k] && window.RK_SERVERS[k] + '/'].forEach(function (b) { if (!target && b && d.url.indexOf(b) === 0) { target = k; rest = d.url.slice(b.length); } }); });
-        if (target && /^([?#]|$)/.test(rest)) show(target, APPS[target] + rest);
+        if (!target || !/^([?#]|$)/.test(rest)) return;
+        /* من منصة للتانية قبل ما نسأل عنها: نتأكد الأول شغالة فين */
+        if (APPS[target] === GOOGLE[target] && !asked[target]) askLive(target, function () { show(target, APPS[target] + rest); });
+        else show(target, APPS[target] + rest);
       }
     });
 
