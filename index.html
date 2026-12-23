@@ -6,7 +6,7 @@
   <title>أكاديمية راسخ</title>
   <meta name="description" content="تطبيق أكاديمية راسخ التعليمية: بوابة ولي الأمر ومنصة الاختبارات والواجبات.">
   <meta name="theme-color" content="#1e3a8a">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://*.googleapis.com https://www.gstatic.com; manifest-src 'self'; worker-src 'self'; frame-src https://script.google.com https://*.google.com https://*.googleusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://web.109-199-109-36.sslip.io https://*.googleapis.com https://www.gstatic.com; manifest-src 'self'; worker-src 'self'; frame-src https://web.109-199-109-36.sslip.io https://script.google.com https://*.google.com https://*.googleusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/favicon.png">
@@ -105,10 +105,14 @@
     try { window.top.location.replace(window.location.href); } catch (e) { /* المتصفح ممكن يمنع */ }
     return;
   }
+  /* سيرفر الأكاديمية (2026-12-23). لو العنوان اتغير بعد حجز الدومين: يتعدل هنا وفي connect-src وframe-src فوق.
+     لما منصة الاختبارات تتنقل: يتضاف exam هنا بنفس الشكل. */
+  window.RK_SERVERS = { parent: 'https://web.109-199-109-36.sslip.io' };
+  window.RK_OK = function (o) { o = String(o); return Object.keys(window.RK_SERVERS).some(function (k) { return window.RK_SERVERS[k] === o; }) || /^https:\/\/[a-z0-9.-]+\.googleusercontent\.com$/.test(o); };
   window.addEventListener('message', function (ev) {
     var d = ev.data || {};
     if (d.type !== 'rk-frame-hello' || typeof d.n !== 'string' || d.n.length > 60) return;
-    if (!/^https:\/\/[a-z0-9.-]+\.googleusercontent\.com$/.test(String(ev.origin))) return;
+    if (!window.RK_OK(ev.origin)) return;
     try { ev.source.postMessage({ type: 'rk-frame-ok', n: d.n }, ev.origin); } catch (e) { /* تجاهل */ }
   });
 })();
@@ -129,6 +133,17 @@
     var $ = function (id) { return document.getElementById(id); };
     var store = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
     var cur = '';
+    /* كل منصة شغالة فين دلوقتي؟ السيرفر بيرد (/live)، فالتحويل والرجوع بيوصلوا لكل الأجهزة لوحدهم.
+       آخر إجابة محفوظة: لو السيرفر، بيتفتح على طول ونتأكد في الخلفية. لو ما ردش، بنكمل على آخر إجابة. */
+    var GOOGLE = { parent: APPS.parent, exam: APPS.exam };
+    function setWhere(k, w) { if (window.RK_SERVERS[k]) { APPS[k] = w === 'server' ? window.RK_SERVERS[k] + '/' : GOOGLE[k]; store.set('rk_where_' + k, w); } }
+    if (window.RK_SERVERS.parent && store.get('rk_where_parent') === 'server') setWhere('parent', 'server');
+    function askLive(k, cb) {
+      if (!window.RK_SERVERS[k]) { cb(); return; }
+      var done = false, was = APPS[k], t = setTimeout(function () { fin(''); }, 4000);
+      function fin(w) { if (done) return; done = true; clearTimeout(t); if (w) setWhere(k, w); cb(APPS[k] !== was); }
+      try { fetch(window.RK_SERVERS[k] + '/live', { cache: 'no-store', credentials: 'omit' }).then(function (r) { return r.json(); }).then(function (j) { fin(j.live === true ? 'server' : j.live === false ? 'google' : ''); }, function () { fin(''); }); } catch (e) { fin(''); }
+    }
 
     function withApp(url) {
       var i = url.indexOf('#'), base = i >= 0 ? url.slice(0, i) : url, hash = i >= 0 ? url.slice(i) : '';
@@ -150,7 +165,9 @@
       var f = frame(k);
       if (url || !f.getAttribute('src')) {
         $('loading').classList.add('on');
-        f.setAttribute('src', withApp(url || APPS[k]));
+        if (url || !window.RK_SERVERS[k]) f.setAttribute('src', withApp(url || APPS[k]));
+        else if (APPS[k] !== GOOGLE[k]) { f.setAttribute('src', withApp(APPS[k])); askLive(k, function (changed) { if (changed) f.setAttribute('src', withApp(APPS[k])); }); }
+        else askLive(k, function () { if (!f.getAttribute('src')) f.setAttribute('src', withApp(APPS[k])); });
       }
     }
     ['parent', 'exam'].forEach(function (k) {
@@ -168,14 +185,16 @@
     window.addEventListener('message', function (ev) {
       var d = ev.data || {};
       if (typeof d !== 'object' || !/^rk-app-/.test(d.type || '')) return;
-      if (!/^https:\/\/[a-z0-9.-]+\.googleusercontent\.com$/.test(String(ev.origin))) return;
+      if (!window.RK_OK(ev.origin)) return;
       var from = whichFrame(ev.source);
       if (!from) return;
       if (d.type === 'rk-app-ready') { rkpReady(ev, d); return; }
       if (d.type === 'rk-app-reload') { show(from, frame(from).getAttribute('src')); return; }
       if (d.type === 'rk-app-nav' && typeof d.url === 'string') {
-        var target = d.url.indexOf(APPS.exam) === 0 ? 'exam' : d.url.indexOf(APPS.parent) === 0 ? 'parent' : '';
-        if (target) show(target, d.url);
+        /* الرابط ممكن يكون القديم (جوجل) أو السيرفر: بيتفتح في المكان الشغال دلوقتي بنفس المدخلات */
+        var target = '', rest = '';
+        ['exam', 'parent'].forEach(function (k) { [GOOGLE[k], window.RK_SERVERS[k] && window.RK_SERVERS[k] + '/'].forEach(function (b) { if (!target && b && d.url.indexOf(b) === 0) { target = k; rest = d.url.slice(b.length); } }); });
+        if (target && /^([?#]|$)/.test(rest)) show(target, APPS[target] + rest);
       }
     });
 
