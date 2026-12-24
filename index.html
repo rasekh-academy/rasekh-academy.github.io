@@ -222,17 +222,20 @@
 
     /* البداية: الرابط ممكن يحدد المنصة (?to=parent أو ?to=exam) وإلا آخر اختيار */
     var q = (location.search.match(/[?&]to=(parent|exam)/) || [])[1];
+    /* فتح من إشعار (sw.js): &go=<الشاشة> بتتبعت للمنصة أول ما تجهز */
+    var go = (location.search.match(/[?&]go=([a-z]{2,12})(?:&|$)/) || [])[1];
     var role = q || store.get('rk_app_role');
     net();
     show(role === 'parent' || role === 'exam' ? role : 'home');
 
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
     /* الضغط على إشعار: يفتح المنصة بتاعته (ولي الأمر / الاختبارات) */
+    if (q && go) { window.RKP_FIRST = { app: q === 'parent' ? 'web' : 'exam', screen: go }; try { history.replaceState(null, '', location.pathname + '?to=' + q); } catch (e) {} }
     window.RKP_OPEN = function (app) { if (app === 'exam') show('exam'); else if (app === 'web') show('parent'); };
   /* ===================== إشعارات التطبيق (Firebase) =====================
    * المنصة جوه الإطار بتبعت «rk-app-ready» ومعاها إعدادات Firebase العامة؛ التطبيق بيطلب إذن الإشعارات
    * (بضغطة من المستخدم) ويجيب رمز الجهاز ويرجّعه للمنصة تسجّله باسم المستخدم. */
-  var RKP = { cfg: null, token: '', srcs: [], pendingGo: '' };
+  var RKP = { cfg: null, token: '', srcs: [], pendingGo: window.RKP_FIRST || null };
   function rkpSupported() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
   function rkpLoad(cb) {
     if (window.firebase && window.firebase.messaging) return cb();
@@ -273,8 +276,8 @@
   }
   function rkpReady(ev, d) {
     var known = RKP.srcs.some(function (s) { return s.w === ev.source; });
-    if (!known) RKP.srcs.push({ w: ev.source, o: ev.origin });
-    if (RKP.pendingGo) { try { ev.source.postMessage({ type: 'rk-go', screen: RKP.pendingGo }, ev.origin); } catch (e) {} RKP.pendingGo = ''; }
+    if (!known) RKP.srcs.push({ w: ev.source, o: ev.origin, a: d.app });
+    if (RKP.pendingGo && RKP.pendingGo.app === d.app) { try { ev.source.postMessage({ type: 'rk-go', screen: RKP.pendingGo.screen }, ev.origin); } catch (e) {} RKP.pendingGo = null; }
     if (!d.push || !d.push.firebase || !d.push.vapidKey || !rkpSupported()) return;
     RKP.cfg = d.push;
     if (RKP.token) { try { ev.source.postMessage({ type: 'rk-push-token', token: RKP.token }, ev.origin); } catch (e) {} return; }
@@ -284,7 +287,11 @@
   /* الضغط على إشعار والتطبيق مفتوح: الـ SW بيبلّغ الصفحة تفتح الشاشة */
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (ev) {
     var d = ev.data || {};
-    if (d.type === 'rk-sw-open' && d.screen) rkpSend({ type: 'rk-go', screen: d.screen });
+    if (d.type === 'rk-sw-open' && d.screen) {   // للمنصة صاحبة الإشعار بس، ولو لسه ما اتفتحتش يستناها
+      var to = RKP.srcs.filter(function (s) { return s.a === d.app; });
+      if (to.length) to.forEach(function (s) { try { s.w.postMessage({ type: 'rk-go', screen: d.screen }, s.o); } catch (e) {} });
+      else RKP.pendingGo = { app: d.app, screen: d.screen };
+    }
     if (d.type === 'rk-sw-open' && d.app && window.RKP_OPEN) window.RKP_OPEN(d.app);
   });
   /* علامة العدد على الأيقونة بتتمسح أول ما التطبيق يتفتح */

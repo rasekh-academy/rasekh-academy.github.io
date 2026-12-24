@@ -1,6 +1,6 @@
 /* تطبيق راسخ: بيحفظ شاشة التطبيق نفسها عشان تفتح بسرعة وتظهر رسالة لطيفة لو النت فاصل.
    المنصات نفسها (جوجل سكريبت) دايمًا بتيجي من النت ومش بتتحفظ. */
-var CACHE = 'rasikh-app-v9';
+var CACHE = 'rasikh-app-v10';
 var SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon.png', 'icons/logo.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));
@@ -24,7 +24,7 @@ self.addEventListener('fetch', function (e) {
   }));
 });
 
-function RK_OPEN_URL(d) { return self.registration.scope + 'index.html' + (d.app === 'exam' ? '?to=exam' : d.app === 'web' ? '?to=parent' : ''); }
+function RK_OPEN_URL(d) { return self.registration.scope + 'index.html' + (d.app === 'exam' ? '?to=exam' : d.app === 'web' ? '?to=parent' : '') + (d.app && /^[a-z]{2,12}$/.test(d.screen || '') ? '&go=' + d.screen : ''); }
 /* ===== الإشعارات: بتوصل حتى والتطبيق مقفول، ومعاها رقم على الأيقونة ===== */
 function rkBadgeGet() { return caches.open('rk-badge').then(function (c) { return c.match('n').then(function (r) { return r ? r.text() : '0'; }); }).then(Number).catch(function () { return 0; }); }
 function rkBadgeSet(n) {
@@ -39,6 +39,7 @@ self.addEventListener('push', function (e) {
   e.waitUntil(rkBadgeGet().then(function (n) { return rkBadgeSet(n + 1); }).then(function () {
     return self.registration.showNotification(d.title || 'راسخ', {
       body: d.body || '', icon: 'icons/icon-192.png', badge: 'icons/favicon.png', dir: 'rtl', lang: 'ar',
+      actions: d.btn ? [{ action: 'go', title: d.btn }] : [],   // زرار تحت الإشعار (أندرويد). الآيفون: الضغط على الإشعار نفسه
       tag: d.tag || undefined, renotify: !!d.tag, data: { screen: d.screen || '', app: d.app || '' }
     });
   }));
